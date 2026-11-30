@@ -202,7 +202,7 @@
 .btn-publish,
 .btn-cancel-reply {
   position: absolute;
-  bottom: 10px;
+  bottom: 14px;
   z-index: 1;
   padding: 6px 15px;
   border: none;
