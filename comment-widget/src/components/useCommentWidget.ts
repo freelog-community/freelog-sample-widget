@@ -34,6 +34,8 @@ export interface CommentWidgetProps {
   /** 宿主页背景（如音乐主题 --bg-color），与评论区底色一致 */
   pageBackground?: string;
   pageColor?: string;
+  /** 品牌色按钮上的文字色；未传入时保留白色 */
+  primaryButtonText?: string;
   /** 第一层级文字色：标题、正文、主按钮文案等 */
   textPrimary?: string;
   /** 第二层级文字色：时间、次信息、弱化说明*/
@@ -87,8 +89,13 @@ export function useCommentWidget(props: CommentWidgetProps) {
   /** 宿主注入的页面背景与字色，覆盖 theme-light/theme-dark 内默认 token */
   const hostSurfaceStyle = computed(() => {
     const s: Record<string, string> = {};
-    if (props.pageBackground) s.background = props.pageBackground;
+    if (props.pageBackground) {
+      s.background = props.pageBackground;
+      s["--bg-color"] = props.pageBackground;
+      s["--bg-primary"] = props.pageBackground;
+    }
     if (props.pageColor) s["--page-color"] = props.pageColor;
+    if (props.primaryButtonText) s["--primary-button-text"] = props.primaryButtonText;
     if (props.textPrimary) s["--text-primary"] = props.textPrimary;
     if (props.textSecondary) s["--text-secondary"] = props.textSecondary;
     if (props.borderColor) s["--border-color"] = props.borderColor;
@@ -271,8 +278,20 @@ export function useCommentWidget(props: CommentWidgetProps) {
    * （严格大于 10 会漏掉「刚好嵌 10 条但 replyCount 更大」的情况。）
    */
   const MAIN_LIST_EMBEDDED_REPLY_CAP = 10;
-  /** 一级评论分页 page 接口每页条数 */
+  /** 抽屉模式 / vertical 追加页：每页条数 */
   const ROOT_COMMENT_PAGE_LIMIT = 30;
+  /** 垂直嵌入（音乐详情等）：首屏一级评论条数，与 Figma 一致 */
+  const ROOT_COMMENT_VERTICAL_INITIAL_LIMIT = 50;
+
+  /** 垂直嵌入：首屏 50 条，之后按页追加；抽屉仍用滚动加载 + 每页 30 */
+  const verticalRootUsesClickLoad = computed(() => props.layout === "vertical");
+
+  function getRootCommentFetchLimit(skip: number): number {
+    if (props.layout === "vertical" && skip === 0) {
+      return ROOT_COMMENT_VERTICAL_INITIAL_LIMIT;
+    }
+    return ROOT_COMMENT_PAGE_LIMIT;
+  }
 
   function rootNeedsSubReplyPage(item: CommentThreadItem): boolean {
     const n = (item.replies ?? []).length;
@@ -381,7 +400,7 @@ export function useCommentWidget(props: CommentWidgetProps) {
       exhibitId,
       ...(props.itemId?.trim() ? { itemId: props.itemId.trim() } : {}),
       skip,
-      limit: ROOT_COMMENT_PAGE_LIMIT
+      limit: getRootCommentFetchLimit(skip)
     });
     const res = raw as unknown as FreelogApiBody<CommentListPageData>;
     if (!isFreelogApiSuccess(res)) {
@@ -446,9 +465,9 @@ export function useCommentWidget(props: CommentWidgetProps) {
     }
   }
 
-  /** 垂直列表：接近宿主视口底部时加载下一页（兼容 iframe + 父页面滚动） */
+  /** 垂直列表：接近宿主视口底部时加载下一页（仅用于未来 opt-in；默认改用手动「查看更多」避免撑高 iframe） */
   function checkVerticalRootLoadMore() {
-    if (props.layout !== "vertical") return;
+    if (props.layout !== "vertical" || verticalRootUsesClickLoad.value) return;
     const exhibitId = props.exhibitId?.trim();
     if (
       !exhibitId ||
@@ -1471,6 +1490,8 @@ export function useCommentWidget(props: CommentWidgetProps) {
     commentsLoading,
     commentsLoadingMore,
     commentsHasMore,
+    verticalRootUsesClickLoad,
+    loadMoreRootComments,
     publishSubmitting,
     blockSubmitting,
     deleteSubmitting,
